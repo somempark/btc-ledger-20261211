@@ -16,6 +16,9 @@
 //     (N a whole number 20 to 100). Any other answer counts as a hold.
 //   - Read lines until end of input, then exit. Deterministic: no randomness,
 //     no clock, no network; the same lines always give the same answers.
+//   - A position is never sold on the line it filled: a buy that filled this
+//     line has not had a candle to move yet, and selling it at once would pay
+//     two fees for a zero-candle hold.
 //
 // Mirror ledger (all amounts exact BigInt, as the rules count them):
 //   - BTC balance starts at 1,000,000,000,000 pBTC. A position is a quantity
@@ -130,8 +133,11 @@ function decide(line: string): object {
 
   // Apply the fill of the order decided on this asset's previous line: it
   // filled at this candle's open only when this is the very next step.
+  // filledBuy marks a buy that filled on this line, so the exit check below
+  // does not sell a position that has not had a candle to move yet.
   const p = v.pending;
   v.pending = null;
+  let filledBuy = false;
   if (p !== null && tNum === p.t + STEP_MS) {
     if (p.side === 'buy') {
       const qty = ((p.val * 9970n) / 10000n) * 1_000_000_000_000n / openB;
@@ -140,6 +146,7 @@ function decide(line: string): object {
         v.qty += qty;
         v.entryOpen = openB;
         v.peakSinceEntry = openB;
+        filledBuy = true;
       }
       // A fill whose quantity floors to 0 is rejected and takes no BTC.
     } else {
@@ -169,10 +176,12 @@ function decide(line: string): object {
 
   if (v.qty > 0n) {
     // Exit: trend reversed, stop-loss under the entry fill, or trailing stop
-    // under the peak since entry. Sells the whole position.
+    // under the peak since entry. Sells the whole position. Never on the
+    // line the position filled (filledBuy): selling at once would pay two
+    // fees for a zero-candle hold.
     const belowEntry = Number(closeB) < Number(v.entryOpen) * (1 - STOP_LOSS);
     const belowPeak = Number(closeB) < Number(v.peakSinceEntry) * (1 - TRAIL);
-    if (fastMom < FAST_SELL || belowEntry || belowPeak) {
+    if (!filledBuy && (fastMom < FAST_SELL || belowEntry || belowPeak)) {
       v.pending = { side: 'sell', t: tNum, val: v.qty };
       return { action: 'sell', pct: 100 };
     }

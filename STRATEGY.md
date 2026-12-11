@@ -16,7 +16,9 @@ For each asset, on its candle line:
 - **Sell 100% (the whole position)** when the asset is held and any of these
   fires: 2-hour momentum falls below **-0.8%**; the close drops **2% under
   the entry fill open** (stop-loss); or the close drops **2% under the
-  highest close since entry** (trailing stop).
+  highest close since entry** (trailing stop). Never on the line the
+  position filled: a buy that filled this line has not had a candle to move
+  yet, and selling it at once would pay two fees for a zero-candle hold.
 - **Otherwise hold.** No signal before a full 8-hour window of closes
   exists, and no decision on the last step (an order there never fills).
 
